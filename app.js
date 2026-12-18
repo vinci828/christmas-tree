@@ -95,17 +95,55 @@ function removeBg(p, w, h) {
   for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
   while (sp) { const i = st[--sp]; p[i * 4 + 3] = 0; const x = i % w; if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < w * h - w) push(i + w); }
 }
-function toBase(img) {
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, sc = Math.min(1, 520 / Math.max(iw, ih));
-  const c = mk(iw * sc, ih * sc), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, c.width, c.height);
+const dims = src => [src.naturalWidth || src.videoWidth || src.displayWidth || src.width, src.naturalHeight || src.videoHeight || src.displayHeight || src.height];
+function prepFrame(src, maxSide) {
+  const [iw, ih] = dims(src), sc = Math.min(1, maxSide / Math.max(iw, ih));
+  const c = mk(iw * sc, ih * sc), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, c.width, c.height);
   const d = x.getImageData(0, 0, c.width, c.height), p = d.data, w = c.width, h = c.height;
   let tr = 0; const lim = w * h * 0.02; for (let i = 3; i < p.length; i += 4) if (p[i] < 200 && ++tr > lim) break;
-  if (tr <= lim) removeBg(p, w, h);
-  let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (p[(y * w + xx) * 4 + 3] > 24) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  if (x1 < 0 || x1 - x0 < 4 || y1 - y0 < 4) return c;
-  x.putImageData(d, 0, 0); const o = mk(x1 - x0 + 1, y1 - y0 + 1); o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height); return o;
+  if (tr <= lim) { removeBg(p, w, h); x.putImageData(d, 0, 0); }
+  return c;
 }
+function bbox(c, acc) {
+  const w = c.width, h = c.height, p = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, b = acc || { x0: w, y0: h, x1: -1, y1: -1 };
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (p[(y * w + xx) * 4 + 3] > 24) { if (xx < b.x0) b.x0 = xx; if (xx > b.x1) b.x1 = xx; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; }
+  return b;
+}
+function crop(c, b) { if (b.x1 < 0 || b.x1 - b.x0 < 4 || b.y1 - b.y0 < 4) return c; const o = mk(b.x1 - b.x0 + 1, b.y1 - b.y0 + 1); o.getContext('2d').drawImage(c, b.x0, b.y0, o.width, o.height, 0, 0, o.width, o.height); return o; }
+function toBase(img) { const c = prepFrame(img, 520); return crop(c, bbox(c)); }
+function toBaseFrames(list) { let b = null; for (const c of list) b = bbox(c, b); return list.map(c => crop(c, b)); }
+
+/* 애니메이션 프레임 뽑기: MP4 등 영상 / GIF */
+const ANIM_MAX_SEC = 5, ANIM_MAX_FRAMES = 30, ANIM_SIDE = 240;
+async function videoFrames(file) {
+  const url = URL.createObjectURL(file), v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = url;
+  await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('영상을 여는 데 너무 오래 걸려요')), 20000); v.onloadeddata = () => { clearTimeout(t); res(); }; v.onerror = () => { clearTimeout(t); rej(new Error('이 영상은 열 수 없어요. MP4로 저장해 주세요')); }; });
+  let dur = v.duration; if (!isFinite(dur) || dur <= 0) dur = 2; const D = Math.min(dur, ANIM_MAX_SEC), n = Math.max(2, Math.min(ANIM_MAX_FRAMES, Math.round(D * 10))), out = [];
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(D - 0.001, (i + 0.5) * D / n);
+    await new Promise(res => { const to = setTimeout(res, 3000); v.onseeked = () => { clearTimeout(to); res(); }; v.currentTime = t; });
+    out.push(prepFrame(v, ANIM_SIDE)); $('addMsg').textContent = '애니메이션 준비 중... ' + Math.round((i + 1) / n * 100) + '%';
+  }
+  URL.revokeObjectURL(url); return { frames: out, fps: n / D };
+}
+async function gifFrames(file) {
+  if (!('ImageDecoder' in window)) return null;
+  try { const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type || 'image/gif' }); await dec.tracks.ready; const N = dec.tracks.selectedTrack.frameCount;
+    if (!N || N <= 1) { dec.close(); return null; }
+    const take = Math.min(N, ANIM_MAX_FRAMES), out = []; let total = 0;
+    for (let k = 0; k < take; k++) { const r = await dec.decode({ frameIndex: Math.floor(k * N / take) }); total += r.image.duration || 100000; out.push(prepFrame(r.image, ANIM_SIDE)); r.image.close(); }
+    dec.close(); const per = total / take * (N / take) / 1e6; return { frames: out, fps: Math.max(2, Math.min(24, 1 / (per || 0.1))) };
+  } catch (e) { return null; }
+}
+function makeSheet(frames) { const n = frames.length, cols = Math.min(n, 6), rows = Math.ceil(n / cols), fw = frames[0].width, fh = frames[0].height, s = mk(cols * fw, rows * fh), x = s.getContext('2d');
+  frames.forEach((f, i) => x.drawImage(f, (i % cols) * fw, Math.floor(i / cols) * fh)); return { canvas: s, n, cols, fw, fh }; }
+
+/* 애니메이션 재생기 (트리·미리보기·편지 공용) */
+const anims = new Set();
+function animate(cv, n, fps, draw) { const a = { cv, n, fps, draw, last: -1 }; anims.add(a); return a; }
+(function loop(t) { for (const a of anims) { if (!a.cv.isConnected) { if (a.seen) anims.delete(a); continue; } a.seen = true; const f = Math.floor(t / 1000 * a.fps) % a.n; if (f !== a.last && a.draw(f) !== false) a.last = f; } requestAnimationFrame(loop); })(0);
+function sheetCanvas(img, o) { const cv = mk(o.fw, o.fh), x = cv.getContext('2d'); animate(cv, o.frames, o.fps || 8, f => { if (!img.naturalWidth && !img.width) return false; x.clearRect(0, 0, o.fw, o.fh); x.drawImage(img, (f % o.cols) * o.fw, Math.floor(f / o.cols) * o.fh, o.fw, o.fh, 0, 0, o.fw, o.fh); }); return cv; }
+
 function silhouette(src, r, color, pad) {
   const c = mk(src.width + pad * 2, src.height + pad * 2), x = c.getContext('2d');
   for (const rr of [r, r * .66, r * .33]) { const n = Math.max(12, Math.ceil(rr * 3)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; x.drawImage(src, pad + Math.cos(a) * rr, pad + Math.sin(a) * rr); } }
@@ -137,8 +175,8 @@ function fxPixel(base) {
   const w1 = ring(a, [255, 255, 255]); const both = a.map((v, i) => v || w1[i]); ring(both, [92, 45, 30]);
   x.putImageData(d, 0, 0); const S = Math.max(2, Math.floor(360 / Math.max(w, h))), out = mk(w * S, h * S), ox = out.getContext('2d'); ox.imageSmoothingEnabled = false; ox.drawImage(s, 0, 0, out.width, out.height); return out;
 }
-function finalize(c, smooth) { const m = Math.max(c.width, c.height); if (m <= 360) return c; const k = 360 / m, o = mk(c.width * k, c.height * k), x = o.getContext('2d'); x.imageSmoothingEnabled = smooth; x.drawImage(c, 0, 0, o.width, o.height); return o; }
-const FX = [['sticker', '스티커', b => finalize(fxSticker(b), true)], ['3d', '입체', b => finalize(fx3D(b), true)], ['pixel', '도트', b => finalize(fxPixel(b), false)]];
+function finalize(c, smooth, max) { max = max || 360; const m = Math.max(c.width, c.height); if (m <= max) return c; const k = max / m, o = mk(c.width * k, c.height * k), x = o.getContext('2d'); x.imageSmoothingEnabled = smooth; x.drawImage(c, 0, 0, o.width, o.height); return o; }
+const FX = [['sticker', '스티커', (b, m) => finalize(fxSticker(b), true, m)], ['3d', '입체', (b, m) => finalize(fx3D(b), true, m)], ['pixel', '도트', (b, m) => finalize(fxPixel(b), false, m)]];
 
 /* ---------- 라우팅 ---------- */
 const params = new URLSearchParams(location.search);
@@ -224,7 +262,7 @@ function renderOrns() {
   for (const o of board.ornaments) {
     const b = document.createElement('button'); b.className = 'orn'; b.style.left = (o.x * 100) + '%'; b.style.top = (o.y * 100) + '%'; b.style.setProperty('--s', o.scale);
     b.setAttribute('aria-label', o.nickname + '의 그림, 편지 보기'); b.dataset.id = o.id;
-    const im = document.createElement('img'); im.src = imgUrl(o.image_path); im.alt = ''; im.loading = 'lazy'; im.draggable = false;
+    let im; if (o.frames > 1 && o.fw > 0) { const sh = new Image(); sh.src = imgUrl(o.image_path); im = sheetCanvas(sh, o); im.className = 'animcv'; } else { im = document.createElement('img'); im.src = imgUrl(o.image_path); im.alt = ''; im.loading = 'lazy'; im.draggable = false; }
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = o.nickname;
     const del = document.createElement('span'); del.className = 'del'; del.textContent = '✕'; del.setAttribute('role', 'button'); del.setAttribute('aria-label', '지우기');
     b.append(im, nm, del); orns.appendChild(b);
@@ -255,7 +293,7 @@ function onOrnDown(e, o, el) {
     catch (err) { toast('❌ ' + err.message); renderOrns(); } };
 }
 async function openLetter(o) {
-  $('lImg').src = imgUrl(o.image_path); $('mLetterT').textContent = 'From. ' + o.nickname; const body = $('lBody'); body.innerHTML = '<p class="muted" style="text-align:center">편지를 여는 중...</p>'; openM('mLetter');
+  const art = $('lArt'); art.innerHTML = ''; if (o.frames > 1 && o.fw > 0) { const sh = new Image(); sh.src = imgUrl(o.image_path); const c = sheetCanvas(sh, o); c.className = 'oimg'; art.appendChild(c); } else { const im = document.createElement('img'); im.className = 'oimg'; im.alt = ''; im.src = imgUrl(o.image_path); art.appendChild(im); } $('mLetterT').textContent = 'From. ' + o.nickname; const body = $('lBody'); body.innerHTML = '<p class="muted" style="text-align:center">편지를 여는 중...</p>'; openM('mLetter');
   try { const j = await rpc('tree_get_letter', { p_id: o.id }); body.innerHTML = '';
     if (!j) { body.textContent = '편지를 찾을 수 없어요'; return; }
     if (j.locked) { const d = Math.max(1, Math.ceil((new Date(j.open_at) - new Date(j.now)) / 86400000)); const w = document.createElement('div'); w.className = 'lock';
@@ -285,25 +323,36 @@ function resetAdd() { $('addStep1').classList.remove('hidden'); $('addStep2').cl
 $('reBtn').onclick = resetAdd;
 $('letter').oninput = () => { $('lcnt').textContent = $('letter').value.length + '/500'; };
 $('nick').value = LS.get('tree_nick') || '';
+let animSrc = null, fxAnim = {};
 $('fileIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; $('addMsg').textContent = '그림을 준비하는 중...';
-  try { const img = await new Promise((res, rej) => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('이 그림은 열 수 없어요. PNG나 JPG를 골라 주세요')); im.src = u; });
-    baseCanvas = toBase(img); fxCanvases = {}; const box = $('fx'); box.innerHTML = '';
-    for (const [k, label, fn] of FX) { let c; try { c = fn(baseCanvas); } catch (er) { c = baseCanvas; } fxCanvases[k] = c;
-      const b = document.createElement('button'); b.type = 'button'; b.className = k === fxSel ? 'on' : ''; const pv = mk(160, 160), px = pv.getContext('2d'), s = Math.min(150 / c.width, 150 / c.height);
-      px.imageSmoothingEnabled = k !== 'pixel'; px.drawImage(c, (160 - c.width * s) / 2, (160 - c.height * s) / 2, c.width * s, c.height * s);
-      b.append(pv, label); b.onclick = () => { fxSel = k; LS.set('tree_fx', k); box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); }
-    $('addStep1').classList.add('hidden'); $('addStep2').classList.remove('hidden');
+  try {
+    animSrc = null; fxAnim = {}; fxCanvases = {};
+    const isVideo = (f.type || '').startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
+    const isGif = f.type === 'image/gif' || /\.gif$/i.test(f.name);
+    if (isVideo) animSrc = await videoFrames(f); else if (isGif) animSrc = await gifFrames(f);
+    if (animSrc) { $('addMsg').textContent = '배경을 지우고 효과를 만드는 중...'; await new Promise(r => setTimeout(r, 20)); animSrc.frames = toBaseFrames(animSrc.frames); }
+    else { const img = await new Promise((res, rej) => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('이 그림은 열 수 없어요. PNG·JPG·GIF·MP4를 골라 주세요')); im.src = u; }); baseCanvas = toBase(img); }
+    const box = $('fx'); box.innerHTML = '';
+    for (const [k, label, fn] of FX) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = k === fxSel ? 'on' : ''; const pv = mk(160, 160), px = pv.getContext('2d'); px.imageSmoothingEnabled = k !== 'pixel';
+      const fit = c => { const sc = Math.min(150 / c.width, 150 / c.height); px.clearRect(0, 0, 160, 160); px.drawImage(c, (160 - c.width * sc) / 2, (160 - c.height * sc) / 2, c.width * sc, c.height * sc); };
+      if (animSrc) { let fr; try { fr = animSrc.frames.map(c => fn(c, 220)); } catch (er) { fr = animSrc.frames; } fxAnim[k] = fr; animate(pv, fr.length, animSrc.fps, i => fit(fr[i])); }
+      else { let c; try { c = fn(baseCanvas); } catch (er) { c = baseCanvas; } fxCanvases[k] = c; fit(c); }
+      b.append(pv, label + (animSrc ? ' ▶' : '')); b.onclick = () => { fxSel = k; LS.set('tree_fx', k); box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); }
+    $('addMsg').textContent = ''; $('addStep1').classList.add('hidden'); $('addStep2').classList.remove('hidden');
   } catch (err) { $('addMsg').textContent = '❌ ' + err.message; } };
 $('toPlace').onclick = () => {
   const nick = $('nick').value.trim(), letter = $('letter').value.trim();
   if (!nick) { toast('닉네임을 적어 주세요'); $('nick').focus(); return; }
   if (!letter) { toast('편지를 한 줄이라도 써 주세요'); $('letter').focus(); return; }
-  LS.set('tree_nick', nick); closeM('mAdd'); startPlacing(fxCanvases[fxSel] || baseCanvas, nick, letter);
+  LS.set('tree_nick', nick); closeM('mAdd');
+  if (animSrc) { const fr = fxAnim[fxSel] || animSrc.frames, sh = makeSheet(fr); startPlacing(sh.canvas, nick, letter, { frames: sh.n, cols: sh.cols, fw: sh.fw, fh: sh.fh, fps: Math.round(animSrc.fps * 100) / 100, list: fr }); }
+  else startPlacing(fxCanvases[fxSel] || baseCanvas, nick, letter);
 };
-function startPlacing(canvas, nick, letter) {
-  placing = { canvas, nick, letter, x: .5, y: .5, scale: 1 }; $('sizeR').value = 1;
+function startPlacing(canvas, nick, letter, anim) {
+  placing = { canvas, nick, letter, anim, x: .5, y: .5, scale: 1 }; $('sizeR').value = 1;
   const g = document.createElement('div'); g.className = 'orn ghost'; g.style.left = '50%'; g.style.top = '50%'; g.style.setProperty('--s', 1);
-  const im = document.createElement('img'); im.src = canvas.toDataURL('image/png'); im.alt = '내 그림'; const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = nick; g.append(im, nm); orns.appendChild(g); placing.el = g;
+  let im; if (anim) { im = mk(anim.fw, anim.fh); const x = im.getContext('2d'); im.className = 'animcv'; animate(im, anim.frames, anim.fps, i => { x.clearRect(0, 0, anim.fw, anim.fh); x.drawImage(anim.list[i], 0, 0); }); } else { im = document.createElement('img'); im.src = canvas.toDataURL('image/png'); im.alt = '내 그림'; } const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = nick; g.append(im, nm); orns.appendChild(g); placing.el = g;
   $('actions').classList.add('hidden'); $('placeBar').classList.remove('hidden'); stage.scrollIntoView({ block: 'center', behavior: 'smooth' });
   g.addEventListener('pointerdown', e => { e.preventDefault(); g.setPointerCapture(e.pointerId);
     g.onpointermove = ev => { const p = stagePos(ev); placing.x = p.x; placing.y = p.y; g.style.left = p.x * 100 + '%'; g.style.top = p.y * 100 + '%'; };
@@ -316,7 +365,8 @@ $('placeCancel').onclick = () => { endPlacing(); toast('취소했어요'); };
 $('placeOk').onclick = async () => { if (!placing) return; const p = placing; $('placeOk').disabled = true; toast('트리에 다는 중... 🎄', 8000);
   try { const blob = await new Promise((res, rej) => p.canvas.toBlob(b => b ? res(b) : rej(new Error('그림 저장 실패')), 'image/png'));
     const path = boardId + '/' + uuid() + '.png'; await upload(path, blob);
-    await rpc('tree_add_ornament', { p_board: boardId, p_nickname: p.nick, p_image_path: path, p_x: p.x, p_y: p.y, p_scale: p.scale, p_letter: p.letter });
+    if (p.anim) await rpc('tree_add_ornament_anim', { p_board: boardId, p_nickname: p.nick, p_image_path: path, p_x: p.x, p_y: p.y, p_scale: p.scale, p_letter: p.letter, p_frames: p.anim.frames, p_cols: p.anim.cols, p_fps: p.anim.fps, p_fw: p.anim.fw, p_fh: p.anim.fh });
+    else await rpc('tree_add_ornament', { p_board: boardId, p_nickname: p.nick, p_image_path: path, p_x: p.x, p_y: p.y, p_scale: p.scale, p_letter: p.letter });
     endPlacing(); $('letter').value = ''; $('lcnt').textContent = '0/500'; await loadBoard(); toast('🎉 트리에 달았어요! 편지는 ' + (board ? fmtOpen(board.open_at) : '크리스마스') + '에 열려요', 3500);
   } catch (err) { toast('❌ ' + err.message, 4000); }
   $('placeOk').disabled = false; };

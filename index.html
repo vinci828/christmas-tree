@@ -45,7 +45,7 @@ button{cursor:pointer}
 @keyframes tw{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 .orn{position:absolute;transform:translate(-50%,-50%);width:calc(var(--s,1) * 17%);border:0;background:none;padding:0;
   filter:drop-shadow(0 3px 3px rgba(60,20,10,.45));transition:transform .15s}
-.orn img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
+.orn img,.orn .animcv{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
 .orn .nm{position:absolute;left:50%;top:100%;transform:translate(-50%,-2px);white-space:nowrap;font-size:11px;line-height:1;padding:3px 6px;
   background:rgba(253,241,214,.92);color:var(--ink);border-radius:6px;max-width:140%;overflow:hidden;text-overflow:ellipsis}
 .orn:hover,.orn:focus-visible{transform:translate(-50%,-50%) scale(1.08)}
@@ -84,6 +84,7 @@ textarea{min-height:130px;resize:vertical;line-height:1.6}
 .letter{background:#fffdf6 repeating-linear-gradient(transparent 0 31px,#f0d9b5 31px 32px);border-radius:12px;padding:8px 16px;line-height:32px;white-space:pre-wrap;word-break:break-word;min-height:140px}
 .lock{text-align:center;padding:16px 8px}
 .lock .big{font-size:44px;font-weight:700;color:var(--red);line-height:1.1;margin:6px 0}
+canvas.oimg{width:150px;height:auto}
 .oimg{display:block;max-width:150px;max-height:150px;margin:0 auto 8px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.3))}
 #qrBox{display:flex;justify-content:center;margin:8px 0}#qrBox canvas{width:220px;height:220px;image-rendering:pixelated;background:#fff;padding:10px;border-radius:12px}
 .link{word-break:break-all;background:#fff;border-radius:10px;padding:10px;font-size:14px;font-family:system-ui,sans-serif}
@@ -177,8 +178,8 @@ textarea{min-height:130px;resize:vertical;line-height:1.6}
   <button class="x" data-close aria-label="닫기">✕</button>
   <h2 id="mAddT">➕ 내 그림 달기</h2>
   <div id="addStep1">
-    <label class="pick" for="fileIn">🖼<span>내 그림 고르기</span><span class="muted" style="font-weight:400">PNG·JPG · 흰 배경은 자동으로 지워져요</span></label>
-    <input id="fileIn" type="file" accept="image/*" class="hidden">
+    <label class="pick" for="fileIn">🖼<span>그림 · 애니메이션 고르기</span><span class="muted" style="font-weight:400">PNG·JPG 그림 또는 MP4·GIF 애니메이션<br>흰 배경은 자동으로 지워져요</span></label>
+    <input id="fileIn" type="file" accept="image/*,video/*" class="hidden">
     <p id="addMsg" class="muted" role="status" style="margin-top:10px"></p>
   </div>
   <div id="addStep2" class="hidden">
@@ -194,7 +195,7 @@ textarea{min-height:130px;resize:vertical;line-height:1.6}
 <!-- 편지 보기 -->
 <div class="modal hidden" id="mLetter" role="dialog" aria-modal="true" aria-labelledby="mLetterT"><div class="card">
   <button class="x" data-close aria-label="닫기">✕</button>
-  <img class="oimg" id="lImg" alt="">
+  <div id="lArt"></div>
   <h2 id="mLetterT" style="text-align:center"></h2>
   <div id="lBody"></div>
 </div></div>
