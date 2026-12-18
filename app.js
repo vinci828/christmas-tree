@@ -74,16 +74,26 @@ function drawTree(cv) {
   gift(52, 106, 11, 10, '#7cc6e8', '#fdf1d6'); gift(63, 101, 15, 15, '#f6cf57', '#1f7a3d');
 }
 
-/* ---------- 눈 내리기 ---------- */
+/* ---------- 눈 내리기 (펑펑: 뒤 작은 눈 + 앞 큰 눈송이) ---------- */
 (function snow() {
-  const cv = $('snow'), c = cv.getContext('2d'); let W = 0, Hh = 0, fl = [];
+  const back = $('snow'), front = document.createElement('canvas'); front.id = 'snowFront'; front.setAttribute('aria-hidden', 'true'); document.body.appendChild(front);
+  const cb = back.getContext('2d'), cf = front.getContext('2d'); let W = 0, Hh = 0, fb = [], ff = [];
   const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function rs() { const d = devicePixelRatio || 1; W = innerWidth; Hh = innerHeight; cv.width = W * d; cv.height = Hh * d; c.setTransform(d, 0, 0, d, 0, 0);
-    const n = rm ? 25 : Math.min(140, Math.round(W * Hh / 9000)); fl = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * Hh, s: 2 + Math.floor(Math.random() * 3), v: 18 + Math.random() * 40, ph: Math.random() * 6 })); }
+  const mkF = (big) => ({ x: Math.random() * W, y: Math.random() * Hh, s: big ? 5 + Math.floor(Math.random() * 4) : 2 + Math.floor(Math.random() * 3),
+    v: big ? 70 + Math.random() * 60 : 30 + Math.random() * 45, a: big ? .55 + Math.random() * .35 : .6 + Math.random() * .35, ph: Math.random() * 6.28, sw: big ? 28 : 14 });
+  function rs() { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = innerHeight;
+    for (const [cv, c] of [[back, cb], [front, cf]]) { cv.width = W * d; cv.height = Hh * d; c.setTransform(d, 0, 0, d, 0, 0); }
+    const area = W * Hh, nb = rm ? 40 : Math.min(420, Math.round(area / 2600)), nf = rm ? 0 : Math.min(70, Math.round(area / 22000));
+    fb = Array.from({ length: nb }, () => mkF(false)); ff = Array.from({ length: nf }, () => mkF(true)); }
   addEventListener('resize', rs); rs(); let last = performance.now();
-  (function f(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; c.clearRect(0, 0, W, Hh); c.fillStyle = 'rgba(255,255,255,.85)';
-    for (const p of fl) { if (!rm) { p.y += p.v * dt; p.x += Math.sin(now / 900 + p.ph) * 10 * dt; } if (p.y > Hh) { p.y = -4; p.x = Math.random() * W; } c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); }
-    requestAnimationFrame(f); })(last);
+  function step(c, list, dt, now, wind) { c.clearRect(0, 0, W, Hh);
+    for (const p of list) { if (!rm) { p.y += p.v * dt; p.x += (Math.sin(now / 1100 + p.ph) * p.sw + wind) * dt; }
+      if (p.y > Hh + 8) { p.y = -8; p.x = Math.random() * W; } if (p.x > W + 8) p.x = -8; else if (p.x < -8) p.x = W + 8;
+      c.globalAlpha = p.a; c.fillStyle = '#fff'; const x = Math.round(p.x), y = Math.round(p.y), s = p.s;
+      if (s >= 5) { const k = Math.round(s / 3); c.fillRect(x + k, y, s - k * 2, s); c.fillRect(x, y + k, s, s - k * 2); } else c.fillRect(x, y, s, s); }
+    c.globalAlpha = 1; }
+  (function f(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; const wind = Math.sin(now / 5200) * 22 + 10;
+    step(cb, fb, dt, now, wind); step(cf, ff, dt, now, wind * 1.4); requestAnimationFrame(f); })(last);
 })();
 
 /* ---------- 그림 처리: 배경 제거 · 테두리 · 효과 ---------- */
