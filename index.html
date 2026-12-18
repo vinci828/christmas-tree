@@ -27,7 +27,7 @@ button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .hidden{display:none!important}
-#snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:1}
+#snow{position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:1}
 
 /* 머리글 */
 .top{text-align:center;padding:18px 16px 6px;position:relative;z-index:2}
@@ -37,8 +37,10 @@ button{cursor:pointer}
 
 /* 트리 무대 */
 #board{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;padding:6px 12px 10px}
-#stage{position:relative;width:min(560px,94vw,calc((100svh - 190px) * .75));min-width:260px;aspect-ratio:3/4;touch-action:none;user-select:none;-webkit-user-select:none}
-#treeCv{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#stage{position:relative;width:94vw;max-width:560px;width:min(560px,94vw,calc((100vh - 190px) * .75));width:min(560px,94vw,calc((100svh - 190px) * .75));min-width:260px;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage::before{content:'';display:block;padding-top:133.3333%}
+#orns{position:absolute;top:0;left:0;right:0;bottom:0}
+#treeCv{position:absolute;top:0;left:0;width:100%;height:100%;image-rendering:pixelated}
 .spark{position:absolute;color:var(--cream);font-size:clamp(12px,2.4vw,18px);animation:tw 2.6s ease-in-out infinite;pointer-events:none}
 @keyframes tw{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 .orn{position:absolute;transform:translate(-50%,-50%);width:calc(var(--s,1) * 17%);border:0;background:none;padding:0;
@@ -63,7 +65,7 @@ button{cursor:pointer}
 #adminBar{position:sticky;top:0;z-index:6;background:#2f9e4f;color:#fff;text-align:center;padding:8px 12px;font-size:14px;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
 
 /* 모달 */
-.modal{position:fixed;inset:0;z-index:20;background:rgba(40,15,10,.55);display:flex;align-items:center;justify-content:center;padding:14px}
+.modal{position:fixed;top:0;left:0;right:0;bottom:0;z-index:20;background:rgba(40,15,10,.55);display:flex;align-items:center;justify-content:center;padding:14px}
 .card{background:var(--cream);border-radius:18px;padding:22px 20px;width:min(480px,100%);max-height:92svh;overflow:auto;box-shadow:0 10px 0 rgba(0,0,0,.15);position:relative}
 .card h2{margin:0 0 10px;font-size:22px;line-height:1.25}
 .card p{margin:0 0 12px}
@@ -91,10 +93,16 @@ textarea{min-height:130px;resize:vertical;line-height:1.6}
 
 /* 첫 화면(선생님) */
 #home{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;padding:4px 14px 30px}
-#home .hero{width:min(300px,70vw);aspect-ratio:3/4;position:relative}
-#home .hero canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#home .hero{width:70vw;max-width:300px;position:relative}#home .hero::before{content:'';display:block;padding-top:133.3333%}
+#home .hero canvas{position:absolute;top:0;left:0;width:100%;height:100%;image-rendering:pixelated}
 #home .card{margin-top:10px}
-.steps{margin:0 0 12px;padding-left:20px;font-size:15px}
+#teacher{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;padding:4px 14px 30px}
+.tabs{display:flex;gap:6px;margin:4px 0 6px}.tab{flex:1;border:0;border-radius:10px;padding:10px;min-height:44px;background:#f0e0bf;font-weight:700}.tab.on{background:var(--gold)}
+.dashHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 10px}.dashHead h2{color:var(--cream);margin:0;font-size:24px;text-shadow:2px 2px 0 var(--red-d)}
+.blist{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.bcard{background:var(--cream);border-radius:16px;padding:16px;box-shadow:0 6px 0 rgba(0,0,0,.12)}
+.bcard h3{margin:0 0 4px;font-size:19px}.bcard .code{font-size:26px;font-weight:700;letter-spacing:4px;color:var(--red);margin:6px 0}
+.bigcode{font-size:40px;font-weight:700;letter-spacing:8px;color:var(--red);margin:4px 0 8px}
 </style>
 </head>
 <body>
@@ -103,21 +111,47 @@ textarea{min-height:130px;resize:vertical;line-height:1.6}
 
 <header class="top"><h1 id="ttl">우리 반 크리스마스 트리</h1><p id="sub">그림을 달고, 크리스마스에 열리는 편지를 남겨요</p></header>
 
-<!-- 선생님: 트리 만들기 -->
+<!-- 첫 화면: 학생 입장 -->
 <section id="home" class="hidden">
   <div class="hero"><canvas id="heroCv" width="90" height="120"></canvas></div>
   <div class="card">
-    <h2>🎄 우리 반 트리 만들기</h2>
-    <ol class="steps"><li>학교 이름을 적고 트리를 만들어요.</li><li>나오는 <b>QR·링크</b>를 학생들에게 나눠 줘요.</li><li>학생들이 그림을 달고 편지를 남겨요. 편지는 공개일에 열려요.</li></ol>
-    <form id="createForm" autocomplete="off">
-      <label class="f" for="cSchool">학교 이름</label><input id="cSchool" type="text" maxlength="40" placeholder="예: 연천초등학교" required>
-      <label class="f" for="cTitle">트리 이름</label><input id="cTitle" type="text" maxlength="40" placeholder="예: 우리 반 크리스마스 트리">
-      <label class="f" for="cOpen">편지 공개일</label><input id="cOpen" type="date" value="2026-12-25" required>
-      <label class="f" for="cPw">관리 비밀번호 (4자 이상)</label><input id="cPw" type="password" minlength="4" maxlength="40" required>
-      <p class="muted" style="margin-top:6px">그림을 옮기거나 지울 때 써요. 잃어버리면 찾을 수 없으니 꼭 기억해 주세요.</p>
-      <div class="row"><button class="btn main" type="submit" id="createBtn">✨ 트리 만들기</button></div>
-      <p id="createMsg" class="muted" role="status"></p>
+    <h2>🎁 우리 반 트리 들어가기</h2>
+    <p class="muted">선생님이 알려준 <b>입장 코드 6자리</b>를 넣어요.</p>
+    <form id="joinForm" autocomplete="off">
+      <input id="joinCode" type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" placeholder="예: 123456" aria-label="입장 코드" style="font-size:28px;text-align:center;letter-spacing:6px">
+      <div class="row"><button class="btn main" type="submit">🎄 트리 열기</button></div>
+      <p id="joinMsg" class="muted" role="status"></p>
     </form>
+  </div>
+  <p style="margin-top:18px"><a class="btn small" href="?teacher">🔑 선생님 페이지</a></p>
+</section>
+
+<!-- 선생님 페이지 -->
+<section id="teacher" class="hidden">
+  <div class="card" id="tAuth">
+    <h2>🔑 선생님 로그인</h2>
+    <div class="tabs" role="tablist"><button type="button" class="tab on" id="tabLogin" role="tab">로그인</button><button type="button" class="tab" id="tabSignup" role="tab">처음이에요 (가입)</button></div>
+    <form id="authForm" autocomplete="on">
+      <label class="f" for="aName">선생님 이름</label><input id="aName" type="text" maxlength="20" autocomplete="username" placeholder="예: 이다빈">
+      <label class="f" for="aPw">비밀번호 (4자 이상)</label><input id="aPw" type="password" maxlength="40" autocomplete="current-password">
+      <div id="aPw2Wrap" class="hidden"><label class="f" for="aPw2">비밀번호 한 번 더</label><input id="aPw2" type="password" maxlength="40" autocomplete="new-password"></div>
+      <div class="row"><button class="btn main" type="submit" id="authBtn">들어가기</button></div>
+      <p id="authMsg" class="muted" role="status"></p>
+    </form>
+  </div>
+  <div id="tDash" class="hidden" style="width:min(720px,100%)">
+    <div class="dashHead"><h2 id="tHello">선생님</h2><button class="btn small" id="logoutBtn">로그아웃</button></div>
+    <div id="boardList" class="blist"></div>
+    <div class="card" style="margin-top:14px;width:100%">
+      <h2>➕ 학교(트리) 추가</h2>
+      <form id="newForm" autocomplete="off">
+        <label class="f" for="nSchool">학교 이름</label><input id="nSchool" type="text" maxlength="40" placeholder="예: 연천초등학교">
+        <label class="f" for="nTitle">트리 이름 <span class="muted" style="font-weight:400">(비우면 "학교 이름 + 크리스마스 트리")</span></label><input id="nTitle" type="text" maxlength="40" placeholder="예: 3학년 2반 트리">
+        <label class="f" for="nOpen">편지 공개일</label><input id="nOpen" type="date" value="2026-12-25">
+        <div class="row"><button class="btn main" type="submit" id="newBtn">✨ 트리 만들기</button></div>
+        <p id="newMsg" class="muted" role="status"></p>
+      </form>
+    </div>
   </div>
 </section>
 
@@ -171,17 +205,19 @@ textarea{min-height:130px;resize:vertical;line-height:1.6}
   <h2 id="mShareT">📱 우리 반 트리 QR</h2>
   <p class="muted">카메라로 찍으면 바로 열려요</p>
   <div id="qrBox"></div>
+  <div id="codeWrap"><p class="muted" style="margin:0">QR이 안 되면 <b id="homeUrl"></b> 에서 입장 코드</p><div class="bigcode" id="bigCode"></div></div>
   <p class="link" id="shareLink"></p>
   <div class="row"><button class="btn" id="copyBtn">🔗 링크 복사</button><button class="btn main" id="qrSave">💾 QR 저장</button></div>
   <p class="muted" id="shareExtra" style="margin-top:12px"></p>
 </div></div>
 
-<!-- 선생님 -->
+<!-- 선생님 로그인(트리 화면) -->
 <div class="modal hidden" id="mTeach" role="dialog" aria-modal="true" aria-labelledby="mTeachT"><div class="card">
   <button class="x" data-close aria-label="닫기">✕</button>
   <h2 id="mTeachT">🔑 선생님 모드</h2>
-  <p class="muted">트리를 만들 때 정한 관리 비밀번호를 넣어 주세요.</p>
-  <form id="teachForm"><input id="tPw" type="password" maxlength="40" autocomplete="current-password" aria-label="관리 비밀번호">
+  <p class="muted">이 트리를 만든 선생님 이름과 비밀번호로 들어가요.</p>
+  <form id="teachForm"><label class="f" for="tName">선생님 이름</label><input id="tName" type="text" maxlength="20" autocomplete="username">
+  <label class="f" for="tPw">비밀번호</label><input id="tPw" type="password" maxlength="40" autocomplete="current-password">
   <div class="row"><button class="btn main" type="submit">들어가기</button></div><p id="tMsg" class="muted" role="status"></p></form>
 </div></div>
 

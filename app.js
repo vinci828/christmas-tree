@@ -143,8 +143,11 @@ const FX = [['sticker', '스티커', b => finalize(fxSticker(b), true)], ['3d', 
 /* ---------- 라우팅 ---------- */
 const params = new URLSearchParams(location.search);
 const boardId = (params.get('b') || '').toLowerCase().replace(/[^a-f0-9]/g, '').slice(0, 10);
-const shareUrl = id => location.origin + location.pathname.replace(/index\.html$/, '') + '?b=' + id;
-let board = null, offset = 0, adminPw = null, placing = null, dragging = null;
+const baseUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
+const shareUrl = id => baseUrl() + '?b=' + id;
+const isTeacherPage = params.has('teacher');
+const TK = { get() { return LS.get('tree_token'); }, set(v) { if (v) LS.set('tree_token', v); else { try { localStorage.removeItem('tree_token'); } catch (e) {} } } };
+let board = null, offset = 0, adminOn = false, placing = null, dragging = null;
 
 /* ---------- QR ---------- */
 function drawQR(text, holder) {
@@ -154,30 +157,60 @@ function drawQR(text, holder) {
   holder.appendChild(c); return c;
 }
 let qrCanvas = null, qrName = 'tree-qr.png';
-function showShare(id, title) {
-  const url = shareUrl(id); $('shareLink').textContent = url; qrCanvas = drawQR(url, $('qrBox')); qrName = (title || 'tree').replace(/[^\w가-힣 -]/g, '').trim().replace(/\s+/g, '_') + '_QR.png';
+function showShare(id, title, code) {
+  const url = shareUrl(id); $('shareLink').textContent = url;
+  $('codeWrap').classList.toggle('hidden', !code); if (code) { $('bigCode').textContent = code.slice(0, 3) + ' ' + code.slice(3); $('homeUrl').textContent = baseUrl().replace(/^https?:\/\//, ''); } qrCanvas = drawQR(url, $('qrBox')); qrName = (title || 'tree').replace(/[^\w가-힣 -]/g, '').trim().replace(/\s+/g, '_') + '_QR.png';
   $('mShareT').textContent = '📱 ' + (title || '우리 반 트리') + ' QR'; openM('mShare');
 }
 $('copyBtn').onclick = async () => { const t = $('shareLink').textContent; try { await navigator.clipboard.writeText(t); toast('링크를 복사했어요'); } catch (e) { const r = document.createRange(); r.selectNodeContents($('shareLink')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('링크를 길게 눌러 복사해 주세요'); } };
 $('qrSave').onclick = () => { if (!qrCanvas) return; const a = document.createElement('a'); a.download = qrName; a.href = qrCanvas.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove(); };
 
-/* ---------- 선생님: 트리 만들기 ---------- */
+/* ---------- 첫 화면: 입장 코드 ---------- */
 function initHome() {
   $('home').classList.remove('hidden'); drawTree($('heroCv'));
-  $('ttl').textContent = '우리 반 크리스마스 트리'; $('sub').textContent = '선생님이 반 트리를 만들고, 학생들은 그림과 편지를 달아요';
-  $('createForm').onsubmit = async e => {
-    e.preventDefault(); const school = $('cSchool').value.trim(), cls = '', title = $('cTitle').value.trim() || (school + ' 크리스마스 트리'), pw = $('cPw').value, date = $('cOpen').value || '2026-12-25';
-    if (!school) { $('createMsg').textContent = '학교 이름을 적어 주세요'; return; }
-    if (pw.length < 4) { $('createMsg').textContent = '관리 비밀번호는 4자 이상이에요'; return; }
-    $('createBtn').disabled = true; $('createMsg').textContent = '트리를 만드는 중...';
-    try {
-      const id = await rpc('tree_create_board', { p_school: school, p_class: cls, p_title: title.slice(0, 40), p_password: pw, p_open_at: date + 'T00:00:00+09:00' });
-      $('createMsg').textContent = ''; LS.set('tree_last_admin_' + id, '1');
-      showShare(id, title);
-      $('shareExtra').innerHTML = ''; const a = document.createElement('a'); a.className = 'btn green'; a.href = shareUrl(id); a.textContent = '🎄 우리 반 트리 열기'; $('shareExtra').append('QR을 저장하거나 링크를 복사해서 학생들에게 나눠 주세요. ', a);
-    } catch (err) { $('createMsg').textContent = '❌ ' + err.message; }
-    $('createBtn').disabled = false;
-  };
+  $('ttl').textContent = '우리 반 크리스마스 트리'; $('sub').textContent = '그림을 달고, 크리스마스에 열리는 편지를 남겨요';
+  $('joinForm').onsubmit = async e => { e.preventDefault(); const code = $('joinCode').value.replace(/\D/g, '');
+    if (code.length !== 6) { $('joinMsg').textContent = '입장 코드 6자리를 넣어 주세요'; return; }
+    $('joinMsg').textContent = '찾는 중...';
+    try { const id = await rpc('tree_join', { p_code: code }); if (id) location.href = shareUrl(id); else $('joinMsg').textContent = '❌ 그런 코드의 트리가 없어요. 다시 확인해 주세요'; }
+    catch (err) { $('joinMsg').textContent = '❌ ' + err.message; } };
+}
+
+/* ---------- 선생님 페이지 ---------- */
+function initTeacher() {
+  $('teacher').classList.remove('hidden'); $('ttl').textContent = '선생님 페이지'; $('sub').textContent = '학교(트리)를 만들고 QR·입장 코드를 나눠 줘요';
+  let mode = 'login';
+  const setMode = m => { mode = m; $('tabLogin').classList.toggle('on', m === 'login'); $('tabSignup').classList.toggle('on', m === 'signup'); $('aPw2Wrap').classList.toggle('hidden', m !== 'signup');
+    $('authBtn').textContent = m === 'login' ? '들어가기' : '가입하고 시작하기'; $('aPw').autocomplete = m === 'login' ? 'current-password' : 'new-password'; $('authMsg').textContent = ''; };
+  $('tabLogin').onclick = () => setMode('login'); $('tabSignup').onclick = () => setMode('signup');
+  $('authForm').onsubmit = async e => { e.preventDefault(); const name = $('aName').value.trim(), pw = $('aPw').value;
+    if (mode === 'signup' && pw !== $('aPw2').value) { $('authMsg').textContent = '❌ 비밀번호가 서로 달라요'; return; }
+    $('authBtn').disabled = true; $('authMsg').textContent = '확인 중...';
+    try { const j = await rpc(mode === 'login' ? 'tree_teacher_login' : 'tree_teacher_signup', { p_name: name, p_password: pw });
+      if (j && j.error) { $('authMsg').textContent = '❌ ' + j.error; } else { TK.set(j.token); $('aPw').value = $('aPw2').value = ''; showDash(j.name); } }
+    catch (err) { $('authMsg').textContent = '❌ ' + err.message; }
+    $('authBtn').disabled = false; };
+  $('logoutBtn').onclick = async () => { const t = TK.get(); TK.set(null); try { await rpc('tree_teacher_logout', { p_token: t }); } catch (e) {} $('tDash').classList.add('hidden'); $('tAuth').classList.remove('hidden'); toast('로그아웃했어요'); };
+  $('newForm').onsubmit = async e => { e.preventDefault(); const school = $('nSchool').value.trim(); if (!school) { $('newMsg').textContent = '학교 이름을 적어 주세요'; return; }
+    $('newBtn').disabled = true; $('newMsg').textContent = '만드는 중...';
+    try { const j = await rpc('tree_teacher_create_board', { p_token: TK.get(), p_school: school, p_title: $('nTitle').value.trim(), p_open_at: ($('nOpen').value || '2026-12-25') + 'T00:00:00+09:00' });
+      if (j && j.error) $('newMsg').textContent = '❌ ' + j.error; else { $('newMsg').textContent = ''; $('nSchool').value = $('nTitle').value = ''; await loadBoards(); showShare(j.id, j.title, j.code); $('shareExtra').textContent = '이 QR이나 입장 코드를 학생들에게 나눠 주세요.'; } }
+    catch (err) { $('newMsg').textContent = '❌ ' + err.message; }
+    $('newBtn').disabled = false; };
+  const t = TK.get(); if (t) rpc('tree_teacher_me', { p_token: t }).then(j => { if (j && j.name) showDash(j.name); else TK.set(null); }).catch(() => {});
+}
+function showDash(name) { $('tAuth').classList.add('hidden'); $('tDash').classList.remove('hidden'); $('tHello').textContent = name + ' 선생님의 트리'; loadBoards(); }
+async function loadBoards() {
+  const box = $('boardList'); box.innerHTML = '<p class="muted" style="color:var(--cream)">불러오는 중...</p>';
+  try { const j = await rpc('tree_teacher_boards', { p_token: TK.get() }); box.innerHTML = '';
+    if (j && j.error) { TK.set(null); $('tDash').classList.add('hidden'); $('tAuth').classList.remove('hidden'); $('authMsg').textContent = j.error; return; }
+    if (!j.boards.length) { const p = document.createElement('p'); p.style.color = 'var(--cream)'; p.textContent = '아직 만든 트리가 없어요. 아래에서 학교를 추가해 주세요 👇'; box.appendChild(p); return; }
+    for (const b of j.boards) { const c = document.createElement('div'); c.className = 'bcard';
+      const h = document.createElement('h3'); h.textContent = b.title; const sc = document.createElement('div'); sc.className = 'muted'; sc.textContent = b.school + ' · 그림 ' + b.count + '개 · 편지 ' + fmtOpen(b.open_at) + ' 공개';
+      const cd = document.createElement('div'); cd.className = 'code'; cd.textContent = b.code ? b.code.slice(0, 3) + ' ' + b.code.slice(3) : '';
+      const row = document.createElement('div'); row.className = 'row'; const q = document.createElement('button'); q.className = 'btn'; q.textContent = '📱 QR·코드'; q.onclick = () => { $('shareExtra').textContent = ''; showShare(b.id, b.title, b.code); };
+      const a = document.createElement('a'); a.className = 'btn main'; a.href = shareUrl(b.id); a.textContent = '🎄 트리 보기'; row.append(q, a); c.append(h, sc, cd, row); box.appendChild(c); } }
+  catch (err) { box.innerHTML = ''; toast('❌ ' + err.message, 4000); }
 }
 
 /* ---------- 트리 보기 ---------- */
@@ -196,14 +229,14 @@ function renderOrns() {
     const del = document.createElement('span'); del.className = 'del'; del.textContent = '✕'; del.setAttribute('role', 'button'); del.setAttribute('aria-label', '지우기');
     b.append(im, nm, del); orns.appendChild(b);
     b.addEventListener('pointerdown', e => onOrnDown(e, o, b));
-    b.addEventListener('click', e => { if (!adminPw && !placing && !e.target.classList.contains('del')) openLetter(o); });
+    b.addEventListener('click', e => { if (!adminOn && !placing && !e.target.classList.contains('del')) openLetter(o); });
   }
   renderDday();
 }
 async function loadBoard(quiet) {
   try { const j = await rpc('tree_get_board', { p_id: boardId }); if (!j) { showMissing(); return; } offset = new Date(j.now).getTime() - Date.now();
     const changed = !board || JSON.stringify(board.ornaments) !== JSON.stringify(j.ornaments); board = j;
-    $('ttl').textContent = j.title; $('sub').textContent = [j.school, j.class_name].filter(Boolean).join(' '); document.title = j.title;
+    $('ttl').textContent = j.title; $('sub').textContent = [j.school, j.class_name].filter(Boolean).join(' ') + (j.code ? ' · 입장 코드 ' + j.code : ''); document.title = j.title;
     if (changed && !dragging) renderOrns(); else renderDday();
   } catch (err) { if (!quiet) toast('❌ 트리를 불러오지 못했어요: ' + err.message, 4000); }
 }
@@ -213,12 +246,12 @@ function showMissing() { $('board').classList.add('hidden'); $('ttl').textConten
 function stagePos(e) { const r = stage.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; }
 function onOrnDown(e, o, el) {
   if (e.target.classList.contains('del')) { e.preventDefault(); e.stopPropagation(); askDelete(o); return; }
-  if (!adminPw || placing) return;
+  if (!adminOn || placing) return;
   e.preventDefault(); el.setPointerCapture(e.pointerId); const start = { x: e.clientX, y: e.clientY }; let moved = false; dragging = o;
   el.onpointermove = ev => { if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 6) moved = true; if (!moved) return; const p = stagePos(ev); el.style.left = p.x * 100 + '%'; el.style.top = p.y * 100 + '%'; };
   el.onpointerup = async ev => { el.onpointermove = el.onpointerup = null; dragging = null;
     if (!moved) { openLetter(o); return; } const p = stagePos(ev);
-    try { await rpc('tree_admin_update', { p_board: boardId, p_password: adminPw, p_id: o.id, p_x: p.x, p_y: p.y, p_scale: o.scale }); o.x = p.x; o.y = p.y; toast('위치를 옮겼어요'); }
+    try { await rpc('tree_admin_update', { p_board: boardId, p_token: TK.get(), p_id: o.id, p_x: p.x, p_y: p.y, p_scale: o.scale }); o.x = p.x; o.y = p.y; toast('위치를 옮겼어요'); }
     catch (err) { toast('❌ ' + err.message); renderOrns(); } };
 }
 async function openLetter(o) {
@@ -231,16 +264,19 @@ async function openLetter(o) {
   } catch (err) { body.textContent = '❌ ' + err.message; }
 }
 function askDelete(o) { openM('mConfirm'); $('cNo').onclick = () => closeM('mConfirm'); $('cYes').onclick = async () => { closeM('mConfirm');
-  try { await rpc('tree_admin_delete', { p_board: boardId, p_password: adminPw, p_id: o.id }); board.ornaments = board.ornaments.filter(x => x.id !== o.id); renderOrns(); toast('지웠어요'); } catch (err) { toast('❌ ' + err.message); } }; }
+  try { await rpc('tree_admin_delete', { p_board: boardId, p_token: TK.get(), p_id: o.id }); board.ornaments = board.ornaments.filter(x => x.id !== o.id); renderOrns(); toast('지웠어요'); } catch (err) { toast('❌ ' + err.message); } }; }
 
 /* 선생님 모드 */
-function setAdmin(pw) { adminPw = pw; document.body.classList.toggle('admin', !!pw); $('adminBar').classList.toggle('hidden', !pw); if (pw) SS.set('tree_pw_' + boardId, pw); else SS.del('tree_pw_' + boardId); }
-$('teachBtn').onclick = () => { if (adminPw) { toast('이미 선생님 모드예요'); return; } $('tMsg').textContent = ''; $('tPw').value = ''; openM('mTeach'); setTimeout(() => $('tPw').focus(), 50); };
-$('teachForm').onsubmit = async e => { e.preventDefault(); const pw = $('tPw').value; $('tMsg').textContent = '확인 중...';
-  try { const ok = await rpc('tree_admin_check', { p_board: boardId, p_password: pw }); if (ok) { setAdmin(pw); closeM('mTeach'); toast('선생님 모드를 켰어요'); } else $('tMsg').textContent = '❌ 비밀번호가 달라요'; }
+function setAdmin(on) { adminOn = !!on; document.body.classList.toggle('admin', adminOn); $('adminBar').classList.toggle('hidden', !adminOn); }
+async function tryAdmin(quiet) { const t = TK.get(); if (!t) return false; try { const ok = await rpc('tree_is_owner', { p_board: boardId, p_token: t }); if (ok) { setAdmin(true); if (!quiet) toast('선생님 모드를 켰어요'); } return !!ok; } catch (e) { return false; } }
+$('teachBtn').onclick = async () => { if (adminOn) { toast('이미 선생님 모드예요'); return; } if (await tryAdmin()) return; $('tMsg').textContent = ''; $('tPw').value = ''; openM('mTeach'); setTimeout(() => $('tName').focus(), 50); };
+$('teachForm').onsubmit = async e => { e.preventDefault(); $('tMsg').textContent = '확인 중...';
+  try { const j = await rpc('tree_teacher_login', { p_name: $('tName').value.trim(), p_password: $('tPw').value });
+    if (j && j.error) { $('tMsg').textContent = '❌ ' + j.error; return; } TK.set(j.token);
+    if (await tryAdmin()) closeM('mTeach'); else $('tMsg').textContent = '❌ 이 트리를 만든 선생님 계정이 아니에요'; }
   catch (err) { $('tMsg').textContent = '❌ ' + err.message; } };
-$('adminOff').onclick = () => { setAdmin(null); toast('선생님 모드를 껐어요'); };
-$('shareBtn').onclick = () => { $('shareExtra').textContent = ''; showShare(boardId, board ? board.title : ''); };
+$('adminOff').onclick = () => { setAdmin(false); toast('선생님 모드를 껐어요'); };
+$('shareBtn').onclick = () => { $('shareExtra').textContent = ''; showShare(boardId, board ? board.title : '', board ? board.code : ''); };
 
 /* ---------- 그림 달기 ---------- */
 let baseCanvas = null, fxCanvases = {}, fxSel = LS.get('tree_fx') || 'sticker';
@@ -287,10 +323,10 @@ $('placeOk').onclick = async () => { if (!placing) return; const p = placing; $(
 
 function initBoard() {
   $('board').classList.remove('hidden'); drawTree($('treeCv')); sparkles();
-  const pw = SS.get('tree_pw_' + boardId); if (pw) setAdmin(pw);
+  tryAdmin(true);
   loadBoard(); setInterval(() => { if (!placing && !dragging && document.visibilityState === 'visible') loadBoard(true); }, 15000);
   setInterval(renderDday, 60000);
 }
 
-if (boardId.length === 10) initBoard(); else initHome();
+if (boardId.length === 10) initBoard(); else if (isTeacherPage) initTeacher(); else initHome();
 })();
