@@ -15,7 +15,7 @@ async function rpc(fn, args) {
   return j;
 }
 async function upload(path, blob) {
-  const r = await fetch(SB + '/storage/v1/object/' + BUCKET + '/' + path, { method: 'POST', headers: { ...H, 'Content-Type': 'image/png', 'x-upsert': 'false' }, body: blob });
+  const r = await fetch(SB + '/storage/v1/object/' + BUCKET + '/' + path, { method: 'POST', headers: { ...H, 'Content-Type': blob.type || 'image/png', 'x-upsert': 'false', 'cache-control': 'max-age=31536000' }, body: blob });
   if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} throw new Error('그림 올리기 실패 ' + (m || r.status)); }
 }
 const imgUrl = p => SB + '/storage/v1/object/public/' + BUCKET + '/' + p;
@@ -114,7 +114,7 @@ function toBase(img) { const c = prepFrame(img, 520); return crop(c, bbox(c)); }
 function toBaseFrames(list) { let b = null; for (const c of list) b = bbox(c, b); return list.map(c => crop(c, b)); }
 
 /* 애니메이션 프레임 뽑기: MP4 등 영상 / GIF */
-const ANIM_MAX_SEC = 5, ANIM_MAX_FRAMES = 30, ANIM_SIDE = 240;
+const ANIM_MAX_SEC = 5, ANIM_MAX_FRAMES = 24, ANIM_SIDE = 240, ANIM_OUT = 180;
 async function videoFrames(file) {
   const url = URL.createObjectURL(file), v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = url;
   await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('영상을 여는 데 너무 오래 걸려요')), 20000); v.onloadeddata = () => { clearTimeout(t); res(); }; v.onerror = () => { clearTimeout(t); rej(new Error('이 영상은 열 수 없어요. MP4로 저장해 주세요')); }; });
@@ -175,8 +175,16 @@ function fxPixel(base) {
   const w1 = ring(a, [255, 255, 255]); const both = a.map((v, i) => v || w1[i]); ring(both, [92, 45, 30]);
   x.putImageData(d, 0, 0); const S = Math.max(2, Math.floor(360 / Math.max(w, h))), out = mk(w * S, h * S), ox = out.getContext('2d'); ox.imageSmoothingEnabled = false; ox.drawImage(s, 0, 0, out.width, out.height); return out;
 }
-function finalize(c, smooth, max) { max = max || 360; const m = Math.max(c.width, c.height); if (m <= max) return c; const k = max / m, o = mk(c.width * k, c.height * k), x = o.getContext('2d'); x.imageSmoothingEnabled = smooth; x.drawImage(c, 0, 0, o.width, o.height); return o; }
+function finalize(c, smooth, max) { max = max || 300; const m = Math.max(c.width, c.height); if (m <= max) return c; const k = max / m, o = mk(c.width * k, c.height * k), x = o.getContext('2d'); x.imageSmoothingEnabled = smooth; x.drawImage(c, 0, 0, o.width, o.height); return o; }
 const FX = [['sticker', '스티커', (b, m) => finalize(fxSticker(b), true, m)], ['3d', '입체', (b, m) => finalize(fx3D(b), true, m)], ['pixel', '도트', (b, m) => finalize(fxPixel(b), false, m)]];
+
+/* 용량 줄이기: WebP로 저장 (도트는 무손실), 안 되는 브라우저는 PNG */
+function encodeImage(canvas, lossless) {
+  return new Promise((res, rej) => canvas.toBlob(b => {
+    if (b && b.type === 'image/webp') return res({ blob: b, ext: 'webp' });
+    canvas.toBlob(p => p ? res({ blob: p, ext: 'png' }) : rej(new Error('그림 저장 실패')), 'image/png');
+  }, 'image/webp', lossless ? 1 : 0.82));
+}
 
 /* ---------- 라우팅 ---------- */
 const params = new URLSearchParams(location.search);
@@ -336,7 +344,7 @@ $('fileIn').onchange = async e => { const f = e.target.files[0]; if (!f) return;
     for (const [k, label, fn] of FX) {
       const b = document.createElement('button'); b.type = 'button'; b.className = k === fxSel ? 'on' : ''; const pv = mk(160, 160), px = pv.getContext('2d'); px.imageSmoothingEnabled = k !== 'pixel';
       const fit = c => { const sc = Math.min(150 / c.width, 150 / c.height); px.clearRect(0, 0, 160, 160); px.drawImage(c, (160 - c.width * sc) / 2, (160 - c.height * sc) / 2, c.width * sc, c.height * sc); };
-      if (animSrc) { let fr; try { fr = animSrc.frames.map(c => fn(c, 220)); } catch (er) { fr = animSrc.frames; } fxAnim[k] = fr; animate(pv, fr.length, animSrc.fps, i => fit(fr[i])); }
+      if (animSrc) { let fr; try { fr = animSrc.frames.map(c => fn(c, ANIM_OUT)); } catch (er) { fr = animSrc.frames; } fxAnim[k] = fr; animate(pv, fr.length, animSrc.fps, i => fit(fr[i])); }
       else { let c; try { c = fn(baseCanvas); } catch (er) { c = baseCanvas; } fxCanvases[k] = c; fit(c); }
       b.append(pv, label + (animSrc ? ' ▶' : '')); b.onclick = () => { fxSel = k; LS.set('tree_fx', k); box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); }
     $('addMsg').textContent = ''; $('addStep1').classList.add('hidden'); $('addStep2').classList.remove('hidden');
@@ -350,7 +358,7 @@ $('toPlace').onclick = () => {
   else startPlacing(fxCanvases[fxSel] || baseCanvas, nick, letter);
 };
 function startPlacing(canvas, nick, letter, anim) {
-  placing = { canvas, nick, letter, anim, x: .5, y: .5, scale: 1 }; $('sizeR').value = 1;
+  placing = { canvas, nick, letter, anim, fx: fxSel, x: .5, y: .5, scale: 1 }; $('sizeR').value = 1;
   const g = document.createElement('div'); g.className = 'orn ghost'; g.style.left = '50%'; g.style.top = '50%'; g.style.setProperty('--s', 1);
   let im; if (anim) { im = mk(anim.fw, anim.fh); const x = im.getContext('2d'); im.className = 'animcv'; animate(im, anim.frames, anim.fps, i => { x.clearRect(0, 0, anim.fw, anim.fh); x.drawImage(anim.list[i], 0, 0); }); } else { im = document.createElement('img'); im.src = canvas.toDataURL('image/png'); im.alt = '내 그림'; } const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = nick; g.append(im, nm); orns.appendChild(g); placing.el = g;
   $('actions').classList.add('hidden'); $('placeBar').classList.remove('hidden'); stage.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -363,8 +371,8 @@ $('sizeR').oninput = () => { if (!placing) return; placing.scale = +$('sizeR').v
 function endPlacing() { if (placing && placing.el) placing.el.remove(); placing = null; stage.onpointerdown = null; $('placeBar').classList.add('hidden'); $('actions').classList.remove('hidden'); }
 $('placeCancel').onclick = () => { endPlacing(); toast('취소했어요'); };
 $('placeOk').onclick = async () => { if (!placing) return; const p = placing; $('placeOk').disabled = true; toast('트리에 다는 중... 🎄', 8000);
-  try { const blob = await new Promise((res, rej) => p.canvas.toBlob(b => b ? res(b) : rej(new Error('그림 저장 실패')), 'image/png'));
-    const path = boardId + '/' + uuid() + '.png'; await upload(path, blob);
+  try { const enc = await encodeImage(p.canvas, p.fx === 'pixel');
+    const path = boardId + '/' + uuid() + '.' + enc.ext; await upload(path, enc.blob);
     if (p.anim) await rpc('tree_add_ornament_anim', { p_board: boardId, p_nickname: p.nick, p_image_path: path, p_x: p.x, p_y: p.y, p_scale: p.scale, p_letter: p.letter, p_frames: p.anim.frames, p_cols: p.anim.cols, p_fps: p.anim.fps, p_fw: p.anim.fw, p_fh: p.anim.fh });
     else await rpc('tree_add_ornament', { p_board: boardId, p_nickname: p.nick, p_image_path: path, p_x: p.x, p_y: p.y, p_scale: p.scale, p_letter: p.letter });
     endPlacing(); $('letter').value = ''; $('lcnt').textContent = '0/500'; await loadBoard(); toast('🎉 트리에 달았어요! 편지는 ' + (board ? fmtOpen(board.open_at) : '크리스마스') + '에 열려요', 3500);
@@ -374,7 +382,7 @@ $('placeOk').onclick = async () => { if (!placing) return; const p = placing; $(
 function initBoard() {
   $('board').classList.remove('hidden'); drawTree($('treeCv')); sparkles();
   tryAdmin(true);
-  loadBoard(); setInterval(() => { if (!placing && !dragging && document.visibilityState === 'visible') loadBoard(true); }, 15000);
+  loadBoard(); setInterval(() => { if (!placing && !dragging && document.visibilityState === 'visible') loadBoard(true); }, 60000);
   setInterval(renderDday, 60000);
 }
 
