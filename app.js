@@ -79,18 +79,18 @@ function drawTree(cv) {
   const back = $('snow'), front = document.createElement('canvas'); front.id = 'snowFront'; front.setAttribute('aria-hidden', 'true'); document.body.appendChild(front);
   const cb = back.getContext('2d'), cf = front.getContext('2d'); let W = 0, Hh = 0, fb = [], ff = [];
   const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const mkF = (big) => ({ x: Math.random() * W, y: Math.random() * Hh, s: big ? 5 + Math.floor(Math.random() * 4) : 2 + Math.floor(Math.random() * 3),
-    v: big ? 70 + Math.random() * 60 : 30 + Math.random() * 45, a: big ? .55 + Math.random() * .35 : .6 + Math.random() * .35, ph: Math.random() * 6.28, sw: big ? 28 : 14 });
+  const mkF = (big) => ({ x: Math.random() * W, y: Math.random() * Hh, s: big ? 8 + Math.floor(Math.random() * 7) : 2 + Math.floor(Math.random() * 3),
+    v: big ? 60 + Math.random() * 70 : 35 + Math.random() * 50, a: big ? .7 + Math.random() * .3 : .55 + Math.random() * .4, ph: Math.random() * 6.28, sw: big ? 28 : 14 });
   function rs() { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = innerHeight;
     for (const [cv, c] of [[back, cb], [front, cf]]) { cv.width = W * d; cv.height = Hh * d; c.setTransform(d, 0, 0, d, 0, 0); }
-    const area = W * Hh, nb = rm ? 40 : Math.min(420, Math.round(area / 2600)), nf = rm ? 0 : Math.min(70, Math.round(area / 22000));
+    const area = W * Hh, nb = rm ? 40 : Math.min(650, Math.round(area / 1500)), nf = rm ? 0 : Math.min(150, Math.round(area / 7000));
     fb = Array.from({ length: nb }, () => mkF(false)); ff = Array.from({ length: nf }, () => mkF(true)); }
   addEventListener('resize', rs); rs(); let last = performance.now();
   function step(c, list, dt, now, wind) { c.clearRect(0, 0, W, Hh);
     for (const p of list) { if (!rm) { p.y += p.v * dt; p.x += (Math.sin(now / 1100 + p.ph) * p.sw + wind) * dt; }
       if (p.y > Hh + 8) { p.y = -8; p.x = Math.random() * W; } if (p.x > W + 8) p.x = -8; else if (p.x < -8) p.x = W + 8;
       c.globalAlpha = p.a; c.fillStyle = '#fff'; const x = Math.round(p.x), y = Math.round(p.y), s = p.s;
-      if (s >= 5) { const k = Math.round(s / 3); c.fillRect(x + k, y, s - k * 2, s); c.fillRect(x, y + k, s, s - k * 2); } else c.fillRect(x, y, s, s); }
+      if (s >= 8) { const k = Math.max(2, Math.round(s / 4)); c.fillRect(x + k, y, s - k * 2, s); c.fillRect(x, y + k, s, s - k * 2); c.fillRect(x + k / 2, y + k / 2, s - k, s - k); } else c.fillRect(x, y, s, s); }
     c.globalAlpha = 1; }
   (function f(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; const wind = Math.sin(now / 5200) * 22 + 10;
     step(cb, fb, dt, now, wind); step(cf, ff, dt, now, wind * 1.4); requestAnimationFrame(f); })(last);
