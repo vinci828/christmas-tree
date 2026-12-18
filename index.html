@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>우리 반 크리스마스 트리</title>
+<meta name="description" content="학생들이 그린 그림을 트리에 달고, 크리스마스에 열리는 편지를 남기는 반별 크리스마스 트리">
+<meta name="theme-color" content="#d9534a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="크리스마스 트리">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<style>
+@font-face{font-family:Galmuri11;src:url(assets/fonts/Galmuri11.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Galmuri11;font-weight:700;src:url(assets/fonts/Galmuri11-Bold.woff2) format("woff2");font-display:swap}
+:root{--red:#d9534a;--red-d:#b33a32;--cream:#fdf1d6;--ink:#3b2320;--green:#1f7a3d;--gold:#f6cf57;
+  --px:Galmuri11,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;}
+body{font:16px/1.55 var(--px);color:var(--ink);overflow-x:hidden;
+  background:var(--red) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M0 0l3 6 3-6M6 6l3 6 3-6' fill='none' stroke='%23c9473f' stroke-width='1.2'/%3E%3C/svg%3E");
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 12px) env(safe-area-inset-left)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hidden{display:none!important}
+#snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:1}
+
+/* 머리글 */
+.top{text-align:center;padding:18px 16px 6px;position:relative;z-index:2}
+.top h1{margin:0;font-weight:700;font-size:clamp(24px,6.5vw,40px);line-height:1.15;color:var(--cream);letter-spacing:1px;
+  text-shadow:3px 3px 0 var(--red-d),-1px -1px 0 var(--red-d);text-wrap:balance}
+.top p{margin:6px 0 0;color:#ffe3c2;font-size:15px}
+
+/* 트리 무대 */
+#board{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;padding:6px 12px 10px}
+#stage{position:relative;width:min(560px,94vw,calc((100svh - 190px) * .75));min-width:260px;aspect-ratio:3/4;touch-action:none;user-select:none;-webkit-user-select:none}
+#treeCv{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.spark{position:absolute;color:var(--cream);font-size:clamp(12px,2.4vw,18px);animation:tw 2.6s ease-in-out infinite;pointer-events:none}
+@keyframes tw{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+.orn{position:absolute;transform:translate(-50%,-50%);width:calc(var(--s,1) * 17%);border:0;background:none;padding:0;
+  filter:drop-shadow(0 3px 3px rgba(60,20,10,.45));transition:transform .15s}
+.orn img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
+.orn .nm{position:absolute;left:50%;top:100%;transform:translate(-50%,-2px);white-space:nowrap;font-size:11px;line-height:1;padding:3px 6px;
+  background:rgba(253,241,214,.92);color:var(--ink);border-radius:6px;max-width:140%;overflow:hidden;text-overflow:ellipsis}
+.orn:hover,.orn:focus-visible{transform:translate(-50%,-50%) scale(1.08)}
+.orn .del{position:absolute;right:-8px;top:-8px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:#c0392b;color:#fff;font-size:14px;line-height:1;display:none}
+.admin .orn .del{display:block}.admin .orn{cursor:grab}
+.orn.ghost{outline:3px dashed var(--gold);outline-offset:4px;border-radius:8px;cursor:grab;z-index:5}
+
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.btn{border:0;border-radius:12px;padding:12px 18px;min-height:48px;font-weight:700;font-size:17px;background:var(--cream);color:var(--ink);
+  box-shadow:0 4px 0 #c9a96d;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #c9a96d}
+.btn.main{background:var(--gold);box-shadow:0 4px 0 #b8922c}
+.btn.green{background:#2f9e4f;color:#fff;box-shadow:0 4px 0 #1b6b33}
+.btn.small{font-size:14px;padding:8px 12px;min-height:40px}
+.btn:disabled{opacity:.5}
+#dday{color:var(--cream);margin:10px 0 0;font-size:15px;text-align:center}
+#adminBar{position:sticky;top:0;z-index:6;background:#2f9e4f;color:#fff;text-align:center;padding:8px 12px;font-size:14px;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+
+/* 모달 */
+.modal{position:fixed;inset:0;z-index:20;background:rgba(40,15,10,.55);display:flex;align-items:center;justify-content:center;padding:14px}
+.card{background:var(--cream);border-radius:18px;padding:22px 20px;width:min(480px,100%);max-height:92svh;overflow:auto;box-shadow:0 10px 0 rgba(0,0,0,.15);position:relative}
+.card h2{margin:0 0 10px;font-size:22px;line-height:1.25}
+.card p{margin:0 0 12px}
+.x{position:absolute;right:10px;top:10px;width:40px;height:40px;border:0;border-radius:10px;background:transparent;font-size:22px}
+label.f{display:block;font-weight:700;margin:12px 0 6px;font-size:15px}
+input[type=text],input[type=password],input[type=date],textarea{width:100%;font-size:16px;padding:12px;border:2px solid #d9bf8f;border-radius:10px;background:#fffaf0}
+textarea{min-height:130px;resize:vertical;line-height:1.6}
+.muted{color:#7a5b50;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.row .btn{flex:1 1 auto;justify-content:center}
+.fx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 4px}
+.fx button{border:3px solid transparent;border-radius:12px;background:#fff;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;font-weight:700}
+.fx button.on{border-color:var(--red)}
+.fx canvas{width:100%;aspect-ratio:1;object-fit:contain;background:repeating-conic-gradient(#f3e6cc 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:8px}
+.pick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:3px dashed #d9a35a;border-radius:16px;padding:30px 12px;background:#fffaf0;font-weight:700;font-size:18px;cursor:pointer;text-align:center}
+.letter{background:#fffdf6 repeating-linear-gradient(transparent 0 31px,#f0d9b5 31px 32px);border-radius:12px;padding:8px 16px;line-height:32px;white-space:pre-wrap;word-break:break-word;min-height:140px}
+.lock{text-align:center;padding:16px 8px}
+.lock .big{font-size:44px;font-weight:700;color:var(--red);line-height:1.1;margin:6px 0}
+.oimg{display:block;max-width:150px;max-height:150px;margin:0 auto 8px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.3))}
+#qrBox{display:flex;justify-content:center;margin:8px 0}#qrBox canvas{width:220px;height:220px;image-rendering:pixelated;background:#fff;padding:10px;border-radius:12px}
+.link{word-break:break-all;background:#fff;border-radius:10px;padding:10px;font-size:14px;font-family:system-ui,sans-serif}
+#placeBar{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--cream);padding:12px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -6px 0 rgba(0,0,0,.12);display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+#placeBar input[type=range]{width:min(260px,60vw);accent-color:var(--red)}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:30;background:#3b2320;color:#fff;padding:10px 16px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:92vw;text-align:center}
+
+/* 첫 화면(선생님) */
+#home{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;padding:4px 14px 30px}
+#home .hero{width:min(300px,70vw);aspect-ratio:3/4;position:relative}
+#home .hero canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#home .card{margin-top:10px}
+.steps{margin:0 0 12px;padding-left:20px;font-size:15px}
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="adminBar" class="hidden">🔑 선생님 모드 · 그림을 끌어서 옮기거나 ✕로 지울 수 있어요 <button class="btn small" id="adminOff">끝내기</button></div>
+
+<header class="top"><h1 id="ttl">우리 반 크리스마스 트리</h1><p id="sub">그림을 달고, 크리스마스에 열리는 편지를 남겨요</p></header>
+
+<!-- 선생님: 트리 만들기 -->
+<section id="home" class="hidden">
+  <div class="hero"><canvas id="heroCv" width="90" height="120"></canvas></div>
+  <div class="card">
+    <h2>🎄 우리 반 트리 만들기</h2>
+    <ol class="steps"><li>학교와 반을 적고 트리를 만들어요.</li><li>나오는 <b>QR·링크</b>를 학생들에게 나눠 줘요.</li><li>학생들이 그림을 달고 편지를 남겨요. 편지는 공개일에 열려요.</li></ol>
+    <form id="createForm" autocomplete="off">
+      <label class="f" for="cSchool">학교 이름</label><input id="cSchool" type="text" maxlength="40" placeholder="예: 연천초등학교" required>
+      <label class="f" for="cClass">학년·반</label><input id="cClass" type="text" maxlength="30" placeholder="예: 3학년 2반" required>
+      <label class="f" for="cTitle">트리 이름</label><input id="cTitle" type="text" maxlength="40" placeholder="예: 3학년 2반 크리스마스 트리">
+      <label class="f" for="cOpen">편지 공개일</label><input id="cOpen" type="date" value="2026-12-25" required>
+      <label class="f" for="cPw">관리 비밀번호 (4자 이상)</label><input id="cPw" type="password" minlength="4" maxlength="40" required>
+      <p class="muted" style="margin-top:6px">그림을 옮기거나 지울 때 써요. 잃어버리면 찾을 수 없으니 꼭 기억해 주세요.</p>
+      <div class="row"><button class="btn main" type="submit" id="createBtn">✨ 트리 만들기</button></div>
+      <p id="createMsg" class="muted" role="status"></p>
+    </form>
+  </div>
+</section>
+
+<!-- 트리 -->
+<section id="board" class="hidden">
+  <div id="stage"><canvas id="treeCv" width="90" height="120"></canvas><div id="orns"></div></div>
+  <div class="actions" id="actions">
+    <button class="btn main" id="addBtn">➕ 내 그림 달기</button>
+    <button class="btn" id="shareBtn">📱 QR·링크</button>
+    <button class="btn" id="teachBtn">🔑 선생님</button>
+  </div>
+  <p id="dday"></p>
+</section>
+
+<div id="placeBar" class="hidden">
+  <span>✋ 그림을 끌어서 위치를 정해요</span>
+  <label style="display:flex;align-items:center;gap:6px">크기 <input type="range" id="sizeR" min="0.6" max="1.8" step="0.05" value="1"></label>
+  <button class="btn small" id="placeCancel">취소</button><button class="btn main small" id="placeOk">🎁 여기에 달기</button>
+</div>
+
+<!-- 그림 달기 -->
+<div class="modal hidden" id="mAdd" role="dialog" aria-modal="true" aria-labelledby="mAddT"><div class="card">
+  <button class="x" data-close aria-label="닫기">✕</button>
+  <h2 id="mAddT">➕ 내 그림 달기</h2>
+  <div id="addStep1">
+    <label class="pick" for="fileIn">🖼<span>내 그림 고르기</span><span class="muted" style="font-weight:400">PNG·JPG · 흰 배경은 자동으로 지워져요</span></label>
+    <input id="fileIn" type="file" accept="image/*" class="hidden">
+    <p id="addMsg" class="muted" role="status" style="margin-top:10px"></p>
+  </div>
+  <div id="addStep2" class="hidden">
+    <p class="f" style="font-weight:700;margin:0 0 4px">효과 고르기</p>
+    <div class="fx" id="fx"></div>
+    <label class="f" for="nick">닉네임</label><input id="nick" type="text" maxlength="12" placeholder="실명 대신 별명을 써요">
+    <label class="f" for="letter">편지 <span class="muted" id="lcnt" style="font-weight:400">0/500</span></label>
+    <textarea id="letter" maxlength="500" placeholder="산타 할아버지께, 선생님께, 친구들에게… 크리스마스에 열려요!"></textarea>
+    <div class="row"><button class="btn" id="reBtn">다른 그림</button><button class="btn main" id="toPlace">🎄 트리에 붙이러 가기</button></div>
+  </div>
+</div></div>
+
+<!-- 편지 보기 -->
+<div class="modal hidden" id="mLetter" role="dialog" aria-modal="true" aria-labelledby="mLetterT"><div class="card">
+  <button class="x" data-close aria-label="닫기">✕</button>
+  <img class="oimg" id="lImg" alt="">
+  <h2 id="mLetterT" style="text-align:center"></h2>
+  <div id="lBody"></div>
+</div></div>
+
+<!-- QR·링크 -->
+<div class="modal hidden" id="mShare" role="dialog" aria-modal="true" aria-labelledby="mShareT"><div class="card" style="text-align:center">
+  <button class="x" data-close aria-label="닫기">✕</button>
+  <h2 id="mShareT">📱 우리 반 트리 QR</h2>
+  <p class="muted">카메라로 찍으면 바로 열려요</p>
+  <div id="qrBox"></div>
+  <p class="link" id="shareLink"></p>
+  <div class="row"><button class="btn" id="copyBtn">🔗 링크 복사</button><button class="btn main" id="qrSave">💾 QR 저장</button></div>
+  <p class="muted" id="shareExtra" style="margin-top:12px"></p>
+</div></div>
+
+<!-- 선생님 -->
+<div class="modal hidden" id="mTeach" role="dialog" aria-modal="true" aria-labelledby="mTeachT"><div class="card">
+  <button class="x" data-close aria-label="닫기">✕</button>
+  <h2 id="mTeachT">🔑 선생님 모드</h2>
+  <p class="muted">트리를 만들 때 정한 관리 비밀번호를 넣어 주세요.</p>
+  <form id="teachForm"><input id="tPw" type="password" maxlength="40" autocomplete="current-password" aria-label="관리 비밀번호">
+  <div class="row"><button class="btn main" type="submit">들어가기</button></div><p id="tMsg" class="muted" role="status"></p></form>
+</div></div>
+
+<!-- 확인 -->
+<div class="modal hidden" id="mConfirm" role="dialog" aria-modal="true" aria-labelledby="mConfirmT"><div class="card" style="text-align:center">
+  <h2 id="mConfirmT">이 그림을 지울까요?</h2><p class="muted">편지도 함께 지워지고, 되돌릴 수 없어요.</p>
+  <div class="row"><button class="btn" id="cNo">아니요</button><button class="btn main" id="cYes">지우기</button></div>
+</div></div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/vendor/qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
