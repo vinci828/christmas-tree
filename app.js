@@ -1,8 +1,8 @@
 // 우리 반 크리스마스 트리 — 학생 그림 오너먼트 + 크리스마스에 열리는 편지
 (() => {
 'use strict';
-const SB = 'https://hwhdnjktiylghhzbdmwr.supabase.co';
-const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh3aGRuamt0aXlsZ2hoemJkbXdyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1NDg5MzQsImV4cCI6MjExMzEyNDkzNH0.7xf8vD6C7oCvDGcRYGaD58MVu_KD8_rRkny00TOZ4eg';
+const SB = 'https://fdqldhpqqnujwilhabik.supabase.co';
+const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZkcWxkaHBxcW51andpbGhhYmlrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1Mjk3MDcsImV4cCI6MjExMzEwNTcwN30.VFFbc9I96x8si7Xh_A_6bD4N20dd6YJYODppeYb_yKc';
 const BUCKET = 'tree-ornaments';
 const $ = id => document.getElementById(id);
 const H = { apikey: KEY, Authorization: 'Bearer ' + KEY };
