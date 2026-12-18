@@ -166,8 +166,8 @@ function initHome() {
   $('home').classList.remove('hidden'); drawTree($('heroCv'));
   $('ttl').textContent = '우리 반 크리스마스 트리'; $('sub').textContent = '선생님이 반 트리를 만들고, 학생들은 그림과 편지를 달아요';
   $('createForm').onsubmit = async e => {
-    e.preventDefault(); const school = $('cSchool').value.trim(), cls = $('cClass').value.trim(), title = $('cTitle').value.trim() || (cls + ' 크리스마스 트리'), pw = $('cPw').value, date = $('cOpen').value || '2026-12-25';
-    if (!school || !cls) { $('createMsg').textContent = '학교와 학년·반을 적어 주세요'; return; }
+    e.preventDefault(); const school = $('cSchool').value.trim(), cls = '', title = $('cTitle').value.trim() || (school + ' 크리스마스 트리'), pw = $('cPw').value, date = $('cOpen').value || '2026-12-25';
+    if (!school) { $('createMsg').textContent = '학교 이름을 적어 주세요'; return; }
     if (pw.length < 4) { $('createMsg').textContent = '관리 비밀번호는 4자 이상이에요'; return; }
     $('createBtn').disabled = true; $('createMsg').textContent = '트리를 만드는 중...';
     try {
@@ -203,7 +203,7 @@ function renderOrns() {
 async function loadBoard(quiet) {
   try { const j = await rpc('tree_get_board', { p_id: boardId }); if (!j) { showMissing(); return; } offset = new Date(j.now).getTime() - Date.now();
     const changed = !board || JSON.stringify(board.ornaments) !== JSON.stringify(j.ornaments); board = j;
-    $('ttl').textContent = j.title; $('sub').textContent = j.school + ' ' + j.class_name; document.title = j.title;
+    $('ttl').textContent = j.title; $('sub').textContent = [j.school, j.class_name].filter(Boolean).join(' '); document.title = j.title;
     if (changed && !dragging) renderOrns(); else renderDday();
   } catch (err) { if (!quiet) toast('❌ 트리를 불러오지 못했어요: ' + err.message, 4000); }
 }
